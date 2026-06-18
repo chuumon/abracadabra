@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Prize Wheel</title>
+<style>
+  :root {
+    --bg-1: #1a1040;
+    --bg-2: #3b1578;
+    --accent: #ffd54a;
+    --accent-2: #ff7eb3;
+    --text: #ffffff;
+    --pointer: #ff3b6b;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    color: var(--text);
+    background: radial-gradient(circle at 50% 0%, var(--bg-2), var(--bg-1) 70%);
+    overflow-x: hidden;
+  }
+
+  .app {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    padding: 24px 16px 36px;
+    position: relative;
+  }
+
+  /* decorative twinkles */
+  .app::before, .app::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image:
+      radial-gradient(2px 2px at 20% 30%, rgba(255,255,255,.7), transparent),
+      radial-gradient(2px 2px at 80% 20%, rgba(255,255,255,.5), transparent),
+      radial-gradient(1.5px 1.5px at 60% 70%, rgba(255,255,255,.6), transparent),
+      radial-gradient(1.5px 1.5px at 35% 85%, rgba(255,255,255,.4), transparent);
+    pointer-events: none;
+    animation: twinkle 4s ease-in-out infinite alternate;
+  }
+  @keyframes twinkle { from { opacity: .35; } to { opacity: .9; } }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(24px, 7vw, 40px);
+    font-weight: 800;
+    text-align: center;
+    letter-spacing: .5px;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 2px 8px rgba(0,0,0,.4));
+    z-index: 1;
+  }
+
+  .attempts {
+    z-index: 1;
+    font-size: 15px;
+    font-weight: 600;
+    padding: 8px 18px;
+    border-radius: 999px;
+    background: rgba(255,255,255,.12);
+    border: 1px solid rgba(255,255,255,.2);
+    backdrop-filter: blur(6px);
+  }
+  .attempts b { color: var(--accent); font-size: 18px; }
+
+  /* ---- Wheel ---- */
+  .wheel-wrap {
+    position: relative;
+    width: min(86vw, 380px);
+    aspect-ratio: 1 / 1;
+    z-index: 1;
+  }
+
+  /* glowing ring behind wheel */
+  .wheel-wrap::before {
+    content: "";
+    position: absolute;
+    inset: -14px;
+    border-radius: 50%;
+    background: conic-gradient(from 0deg, var(--accent), var(--accent-2), var(--accent));
+    filter: blur(8px);
+    opacity: .55;
+    animation: spinGlow 6s linear infinite;
+  }
+  @keyframes spinGlow { to { transform: rotate(360deg); } }
+
+  .wheel-frame {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    padding: 10px;
+    background: linear-gradient(145deg, #fff4cf, #e0a93b);
+    box-shadow: 0 12px 30px rgba(0,0,0,.45), inset 0 0 0 4px rgba(255,255,255,.25);
+  }
+
+  canvas#wheel {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    display: block;
+    transition: transform 5s cubic-bezier(0.16, 1, 0.3, 1);
+    background: #2a1a5e;
+  }
+
+  /* pointer at top */
+  .pointer {
+    position: absolute;
+    top: -6px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 0; height: 0;
+    border-left: 18px solid transparent;
+    border-right: 18px solid transparent;
+    border-top: 30px solid var(--pointer);
+    filter: drop-shadow(0 3px 4px rgba(0,0,0,.5));
+    z-index: 5;
+  }
+  .pointer::after {
+    content: "";
+    position: absolute;
+    top: -38px; left: -8px;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: var(--pointer);
+    box-shadow: 0 0 8px rgba(255,59,107,.8);
+  }
+
+  /* center start button */
+  .start-btn {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 28%;
+    aspect-ratio: 1/1;
+    border-radius: 50%;
+    border: none;
+    cursor: pointer;
+    font-weight: 800;
+    font-size: clamp(14px, 4vw, 20px);
+    color: #5a1500;
+    text-transform: uppercase;
+    letter-spacing: .5px;
+    background: radial-gradient(circle at 35% 30%, #fff7d6, var(--accent) 60%, #e09b1f);
+    box-shadow: 0 6px 16px rgba(0,0,0,.4), inset 0 -4px 8px rgba(0,0,0,.2), inset 0 3px 6px rgba(255,255,255,.7);
+    z-index: 6;
+    transition: transform .15s ease, box-shadow .15s ease;
+    animation: pulse 1.8s ease-in-out infinite;
+  }
+  .start-btn:active { transform: translate(-50%, -50%) scale(.92); }
+  .start-btn:disabled {
+    cursor: not-allowed;
+    filter: grayscale(.6) brightness(.85);
+    animation: none;
+  }
+  @keyframes pulse {
+    0%,100% { box-shadow: 0 6px 16px rgba(0,0,0,.4), inset 0 -4px 8px rgba(0,0,0,.2), inset 0 3px 6px rgba(255,255,255,.7), 0 0 0 0 rgba(255,213,74,.6); }
+    50%     { box-shadow: 0 6px 16px rgba(0,0,0,.4), inset 0 -4px 8px rgba(0,0,0,.2), inset 0 3px 6px rgba(255,255,255,.7), 0 0 0 14px rgba(255,213,74,0); }
+  }
+
+  /* ---- Dialog ---- */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(8,4,24,.7);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .35s ease;
+    z-index: 50;
+  }
+  .overlay.show { opacity: 1; pointer-events: auto; }
+
+  .dialog {
+    width: 100%;
+    max-width: 360px;
+    background: linear-gradient(160deg, #fffdf5, #ffe9c2);
+    color: #2a1640;
+    border-radius: 24px;
+    padding: 28px 24px 24px;
+    text-align: center;
+    box-shadow: 0 20px 60px rgba(0,0,0,.5);
+    transform: translateY(30px) scale(.9);
+    transition: transform .4s cubic-bezier(.2,1.3,.4,1);
+    position: relative;
+    overflow: hidden;
+  }
+  .overlay.show .dialog { transform: translateY(0) scale(1); }
+
+  .dialog .congrats {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--accent-2);
+  }
+  .dialog .prize-img {
+    width: 120px; height: 120px;
+    margin: 14px auto 8px;
+    border-radius: 20px;
+    object-fit: cover;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 70px;
+    background: radial-gradient(circle at 50% 40%, #fff3cf, #ffd97a);
+    box-shadow: 0 8px 20px rgba(224,155,31,.5);
+    animation: popIn .5s .15s backwards cubic-bezier(.2,1.4,.4,1);
+  }
+  @keyframes popIn { from { transform: scale(0) rotate(-20deg); } to { transform: scale(1) rotate(0); } }
+  img.prize-img { font-size: 0; }
+
+  .dialog h2 {
+    margin: 6px 0 8px;
+    font-size: 24px;
+    font-weight: 800;
+  }
+  .dialog p {
+    margin: 0 0 22px;
+    font-size: 15px;
+    line-height: 1.5;
+    color: #5a4a6e;
+  }
+  .dialog .claim {
+    width: 100%;
+    padding: 14px;
+    border: none;
+    border-radius: 14px;
+    font-size: 16px;
+    font-weight: 800;
+    color: #fff;
+    cursor: pointer;
+    background: linear-gradient(90deg, var(--accent-2), #ff5e8a);
+    box-shadow: 0 6px 16px rgba(255,94,138,.5);
+    transition: transform .12s ease;
+  }
+  .dialog .claim:active { transform: scale(.96); }
+
+  /* confetti */
+  .confetti {
+    position: absolute;
+    top: -10px;
+    width: 10px; height: 14px;
+    opacity: 0;
+  }
+
+  .done-msg {
+    z-index: 1;
+    text-align: center;
+    font-size: 14px;
+    opacity: .8;
+    min-height: 20px;
+  }
+
+  /* ---- Won prizes list (bottom of page) ---- */
+  .won-list {
+    z-index: 1;
+    width: 100%;
+    max-width: 420px;
+    margin-top: 4px;
+  }
+  .won-list h3 {
+    margin: 0 0 10px;
+    font-size: 15px;
+    font-weight: 700;
+    text-align: center;
+    opacity: .85;
+    letter-spacing: .5px;
+  }
+  .won-items {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .won-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    border-radius: 14px;
+    background: rgba(255,255,255,.1);
+    border: 1px solid rgba(255,255,255,.18);
+    backdrop-filter: blur(6px);
+    animation: slideIn .4s ease backwards;
+  }
+  @keyframes slideIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+  .won-item .ic {
+    width: 40px; height: 40px;
+    flex: 0 0 40px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    object-fit: cover;
+    background: radial-gradient(circle at 50% 40%, #fff3cf, #ffd97a);
+  }
+  .won-item .label { font-size: 15px; font-weight: 600; }
+  .won-item .num {
+    margin-left: auto;
+    font-size: 12px;
+    opacity: .6;
+  }
+  .won-empty { text-align: center; font-size: 13px; opacity: .6; }
+
+  /* ---- Delivery form (summary dialog) ---- */
+  .dialog.summary { max-width: 380px; text-align: left; }
+  .dialog.summary .congrats { text-align: center; }
+  .dialog.summary h2 { text-align: center; }
+  .summary-list {
+    list-style: none;
+    margin: 4px 0 18px;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 30vh;
+    overflow-y: auto;
+  }
+  .summary-list li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 12px;
+    background: rgba(157,123,255,.12);
+  }
+  .summary-list .ic {
+    width: 34px; height: 34px;
+    flex: 0 0 34px;
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px; object-fit: cover;
+    background: radial-gradient(circle at 50% 40%, #fff3cf, #ffd97a);
+  }
+  .summary-list .label { font-weight: 600; font-size: 14px; }
+  .delivery-form { display: flex; flex-direction: column; gap: 12px; }
+  .delivery-form label { font-size: 13px; font-weight: 600; color: #5a4a6e; }
+  .delivery-form .field { display: flex; flex-direction: column; gap: 5px; }
+  .delivery-form input, .delivery-form textarea {
+    width: 100%;
+    padding: 11px 12px;
+    border: 1.5px solid #e3d3f0;
+    border-radius: 12px;
+    font-size: 15px;
+    font-family: inherit;
+    color: #2a1640;
+    background: #fff;
+    transition: border-color .15s ease;
+  }
+  .delivery-form input:focus, .delivery-form textarea:focus {
+    outline: none;
+    border-color: var(--accent-2);
+  }
+  .delivery-form textarea { resize: vertical; min-height: 64px; }
+  .thanks-msg { text-align: center; padding: 10px 0 4px; }
+  .thanks-msg .big { font-size: 48px; }
+  .thanks-msg p { color: #5a4a6e; }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>🎉 Крутани &amp; Пабеди 🎉</h1>
+  <div class="attempts">Осталось попыток: <b id="attemptsLeft">0</b></div>
+
+  <div class="wheel-wrap">
+    <div class="pointer"></div>
+    <div class="wheel-frame">
+      <canvas id="wheel" width="600" height="600"></canvas>
+    </div>
+    <button class="start-btn" id="startBtn">КРУТИ</button>
+  </div>
+
+  <div class="done-msg" id="doneMsg"></div>
+
+  <div class="won-list">
+    <h3>🏆 Твои Призы</h3>
+    <ul class="won-items" id="wonItems"></ul>
+    <div class="won-empty" id="wonEmpty">Пока тут пусто, а могла бы быть яхта</div>
+  </div>
+</div>
+
+<!-- Prize dialog -->
+<div class="overlay" id="overlay">
+  <div class="dialog" id="dialog">
+    <div class="congrats">ПОЗДРАВЛЯЕМ!</div>
+    <div class="prize-img" id="dlgImg"></div>
+    <h2 id="dlgTitle"></h2>
+    <p id="dlgDesc"></p>
+    <button class="claim" id="claimBtn">Спасибо!</button>
+  </div>
+</div>
+
+<!-- Summary + delivery form dialog -->
+<div class="overlay" id="summaryOverlay">
+  <div class="dialog summary" id="summaryDialog">
+    <div class="congrats">Попытки закончились</div>
+    <h2>Ты выиграла эти призы</h2>
+    <ul class="summary-list" id="summaryList"></ul>
+    <form class="delivery-form" id="deliveryForm">
+      <div class="field">
+        <label for="fName">ФИО</label>
+        <input id="fName" name="name" type="text" required placeholder="Jane Doe" />
+      </div>
+      <div class="field">
+        <label for="fEmail">Емейл</label>
+        <input id="fEmail" name="email" type="email" required placeholder="jane@example.com" />
+      </div>
+      <div class="field">
+        <label for="fPhone">Телефон</label>
+        <input id="fPhone" name="phone" type="tel" required placeholder="+1 555 000 1234" />
+      </div>
+      <div class="field">
+        <label for="fAddress">Адрес доставки</label>
+        <textarea id="fAddress" name="address" required placeholder="Город, улица, дом, кв"></textarea>
+      </div>
+      <button class="claim" type="submit">Подтвердить</button>
+    </form>
+    <div class="thanks-msg" id="thanksMsg" style="display:none;">
+      <div class="big">🎁</div>
+      <h2>Спасибо!</h2>
+      <p>Твои призы уже в пути... А может уже и прибыли, проверь-ка за дверью</p>
+      <button class="claim" id="closeSummary" type="button">Хорошо</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   CONFIG — edit everything here
+   ============================================================
+   - prizes: each wheel section. `image` can be an emoji OR an
+     image URL (https://... or data:image/...). `title` is shown
+     on the wheel + dialog. `description` is shown in the dialog.
+   - attempts: how many times the user can spin.
+   - results: which prize (index into `prizes`) is won on each
+     attempt. Length should be >= attempts. The wheel is rigged
+     to land on these so you control the outcome.
+   ============================================================ */
+const CONFIG = {
+  attempts: 10,
+
+  // One result per attempt (index into prizes[]).
+  results: [6, 4, 6, 4, 7, 2, 0, 5, 3, 1],
+
+  prizes: [
+    { title: "Зубная щетка", image: "🪥", available: true,  description: "9 из 10 стоматологов опробовавшие эту щетку рекомендуют ее. Не переживай, мы ее помыли" },
+    { title: "Часы",               image: "⌚", available: true,  description: "тик-так, тик-так. Кажется ты сегодня пропустила полуденное чаепитие, теперь не пропустишь" },
+    { title: "Яхта",               image: "🛥️", available: false, description: "Ой, как жаль. Кажется яхты у нас закончились. Ну ты же не надеялась ее выиграть?" },
+    { title: "Мешок с деньгами",            image: "💰", available: true,  description: "Вот это удача! Особенно после кошачьей какашки" },
+    { title: "Попробуй еще",           image: "🍀", available: false, description: "Эх, не повезло. Но ведь у тебя еще остались попытки, правда?" },
+    { title: "Кошачья какашка",               image: "💩", available: true, description: "А это как сюда попало? Ну что ж, приз будет ждать вас в лоточке" },
+    { title: "Поцелуйчик",         image: "😘", available: true,  description: "Не мешок с деньгами конечно, но все равно приятно" },
+    { title: "Поездка Бангладеш",        image: "🧭", available: false,  description: "Ура, поездка в Бангладеш! Но подумай хорошенько, может лучше не надо?" },
+  ],
+};
+
+/* Wheel section colors (cycled). */
+const COLORS = ["#ff6b9d", "#ffd54a", "#6be3ff", "#9d7bff", "#7bffb0", "#ffa45c", "#ff7eb3", "#5ad1ff"];
+
+/* ============================================================
+   Engine
+   ============================================================ */
+const canvas = document.getElementById("wheel");
+const ctx = canvas.getContext("2d");
+const startBtn = document.getElementById("startBtn");
+const overlay = document.getElementById("overlay");
+const claimBtn = document.getElementById("claimBtn");
+const attemptsLeftEl = document.getElementById("attemptsLeft");
+const doneMsg = document.getElementById("doneMsg");
+
+const N = CONFIG.prizes.length;
+const SLICE = (2 * Math.PI) / N;
+const SIZE = canvas.width;
+const R = SIZE / 2;
+
+let attemptIndex = 0;
+let currentRotation = 0; // degrees applied to canvas
+let spinning = false;
+const loadedImages = {}; // index -> HTMLImageElement (only for URL images)
+const wonPrizes = []; // prize indices the user has won, in order
+
+const wonItemsEl = document.getElementById("wonItems");
+const wonEmptyEl = document.getElementById("wonEmpty");
+
+attemptsLeftEl.textContent = CONFIG.attempts;
+
+/* Preload any URL-based prize images, then draw. */
+function isUrl(s) { return /^(https?:|data:)/i.test(s); }
+
+function preloadImages() {
+  const tasks = [];
+  CONFIG.prizes.forEach((p, i) => {
+    if (isUrl(p.image)) {
+      tasks.push(new Promise(res => {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => { loadedImages[i] = img; res(); };
+        img.onerror = () => res();
+        img.src = p.image;
+      }));
+    }
+  });
+  return Promise.all(tasks);
+}
+
+function drawWheel() {
+  ctx.clearRect(0, 0, SIZE, SIZE);
+  for (let i = 0; i < N; i++) {
+    const start = i * SLICE - Math.PI / 2 - SLICE / 2; // section i centered at top when rotation aligns
+    const end = start + SLICE;
+
+    // slice
+    ctx.beginPath();
+    ctx.moveTo(R, R);
+    ctx.arc(R, R, R - 4, start, end);
+    ctx.closePath();
+    ctx.fillStyle = COLORS[i % COLORS.length];
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(255,255,255,.6)";
+    ctx.stroke();
+
+    // content rotated to slice middle
+    const mid = start + SLICE / 2;
+    ctx.save();
+    ctx.translate(R, R);
+    ctx.rotate(mid);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    // image / emoji
+    const p = CONFIG.prizes[i];
+    const imgX = R * 0.62;
+    if (loadedImages[i]) {
+      const s = R * 0.26;
+      ctx.save();
+      ctx.translate(imgX, 0);
+      ctx.rotate(Math.PI / 2);
+      ctx.drawImage(loadedImages[i], -s / 2, -s / 2, s, s);
+      ctx.restore();
+    } else {
+      ctx.save();
+      ctx.translate(imgX, 0);
+      ctx.rotate(Math.PI / 2);
+      ctx.font = `${R * 0.20}px serif`;
+      ctx.fillText(p.image, 0, 0);
+      ctx.restore();
+    }
+
+    // title
+    ctx.fillStyle = "#2a1640";
+    ctx.font = `700 ${R * 0.075}px "Segoe UI", sans-serif`;
+    ctx.save();
+    ctx.translate(R * 0.90, 0);
+    ctx.rotate(Math.PI / 2);
+    wrapText(ctx, p.title, 0, 0, R * 0.34, R * 0.085);
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  // hub ring
+  ctx.beginPath();
+  ctx.arc(R, R, R * 0.17, 0, 2 * Math.PI);
+  ctx.fillStyle = "#fff";
+  ctx.fill();
+}
+
+function wrapText(c, text, x, y, maxWidth, lineHeight) {
+  const words = text.split(" ");
+  const lines = [];
+  let line = "";
+  for (const w of words) {
+    const test = line ? line + " " + w : w;
+    if (c.measureText(test).width > maxWidth && line) {
+      lines.push(line);
+      line = w;
+    } else {
+      line = test;
+    }
+  }
+  if (line) lines.push(line);
+  const startY = y - ((lines.length - 1) * lineHeight) / 2;
+  lines.forEach((ln, idx) => c.fillText(ln, x, startY + idx * lineHeight));
+}
+
+/* Spin so the pointer (top) lands on the configured prize index. */
+function spin() {
+  if (spinning) return;
+  if (attemptIndex >= CONFIG.attempts) return;
+
+  spinning = true;
+  startBtn.disabled = true;
+  doneMsg.textContent = "";
+
+  const prizeIndex = CONFIG.results[attemptIndex] ?? 0;
+
+  // Section i center sits at angle (i * SLICE) from the top in wheel-space.
+  // To bring it under the top pointer, rotate by -(i * SLICE).
+  const sliceDeg = 360 / N;
+  const targetBase = -(prizeIndex * sliceDeg);
+
+  // add a tiny random jitter within the slice so it feels organic
+  const jitter = (Math.random() - 0.5) * sliceDeg * 0.5;
+
+  const extraSpins = 6 * 360; // full rotations for drama
+  // normalize current rotation, then advance to a clean target
+  const normalized = ((currentRotation % 360) + 360) % 360;
+  currentRotation = currentRotation - normalized + extraSpins + ((targetBase % 360) + 360) % 360 + jitter;
+
+  canvas.style.transform = `rotate(${currentRotation}deg)`;
+
+  // match the CSS transition duration (5s)
+  setTimeout(() => {
+    spinning = false;
+    attemptIndex++;
+    attemptsLeftEl.textContent = CONFIG.attempts - attemptIndex;
+    // Only available prizes go into the won list (dialog still shows regardless).
+    if (CONFIG.prizes[prizeIndex].available) {
+      wonPrizes.push(prizeIndex);
+      renderWonList();
+    }
+    showPrize(prizeIndex);
+  }, 5050);
+}
+
+/* Render the won-prizes list at the bottom of the page. */
+function prizeIconHTML(i, cls) {
+  const p = CONFIG.prizes[i];
+  return isUrl(p.image)
+    ? `<img class="${cls}" src="${p.image}" alt="${p.title}">`
+    : `<div class="${cls}">${p.image}</div>`;
+}
+
+function renderWonList() {
+  wonEmptyEl.style.display = wonPrizes.length ? "none" : "block";
+  wonItemsEl.innerHTML = wonPrizes.map((i, idx) => `
+    <li class="won-item" style="animation-delay:${idx * 0.05}s">
+      ${prizeIconHTML(i, "ic")}
+      <span class="label">${CONFIG.prizes[i].title}</span>
+      <span class="num">Spin ${idx + 1}</span>
+    </li>`).join("");
+}
+
+function showPrize(i) {
+  const p = CONFIG.prizes[i];
+  const imgEl = document.getElementById("dlgImg");
+  if (isUrl(p.image)) {
+    imgEl.outerHTML = `<img class="prize-img" id="dlgImg" src="${p.image}" alt="${p.title}">`;
+  } else {
+    const el = document.getElementById("dlgImg");
+    if (el.tagName === "IMG") {
+      el.outerHTML = `<div class="prize-img" id="dlgImg"></div>`;
+    }
+    document.getElementById("dlgImg").textContent = p.image;
+  }
+  document.getElementById("dlgTitle").textContent = p.title;
+  document.getElementById("dlgDesc").textContent = p.description;
+  overlay.classList.add("show");
+  launchConfetti();
+}
+
+claimBtn.addEventListener("click", () => {
+  overlay.classList.remove("show");
+  if (attemptIndex >= CONFIG.attempts) {
+    startBtn.disabled = true;
+    startBtn.textContent = "Done";
+    doneMsg.textContent = "🎊 You've used all your spins. Thanks for playing!";
+    setTimeout(showSummary, 350);
+  } else {
+    startBtn.disabled = false;
+  }
+});
+
+startBtn.addEventListener("click", spin);
+
+/* ---- Summary + delivery form ---- */
+const summaryOverlay = document.getElementById("summaryOverlay");
+const summaryList = document.getElementById("summaryList");
+const deliveryForm = document.getElementById("deliveryForm");
+const thanksMsg = document.getElementById("thanksMsg");
+
+function showSummary() {
+  summaryList.innerHTML = wonPrizes.map(i => `
+    <li>
+      ${prizeIconHTML(i, "ic")}
+      <span class="label">${CONFIG.prizes[i].title}</span>
+    </li>`).join("");
+  summaryOverlay.classList.add("show");
+}
+
+deliveryForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const details = {
+    name: deliveryForm.name.value.trim(),
+    email: deliveryForm.email.value.trim(),
+    phone: deliveryForm.phone.value.trim(),
+    address: deliveryForm.address.value.trim(),
+    prizes: wonPrizes.map(i => CONFIG.prizes[i].title),
+  };
+  // Hook up your backend here:
+  console.log("Delivery details submitted:", details);
+
+  deliveryForm.style.display = "none";
+  summaryList.style.display = "none";
+  document.querySelector("#summaryDialog .congrats").style.display = "none";
+  document.querySelector("#summaryDialog > h2").style.display = "none";
+  thanksMsg.style.display = "block";
+});
+
+document.getElementById("closeSummary").addEventListener("click", () => {
+  summaryOverlay.classList.remove("show");
+});
+
+/* ---- Confetti ---- */
+function launchConfetti() {
+  const dialog = document.getElementById("dialog");
+  const colors = ["#ff6b9d", "#ffd54a", "#6be3ff", "#9d7bff", "#7bffb0"];
+  for (let i = 0; i < 40; i++) {
+    const c = document.createElement("div");
+    c.className = "confetti";
+    c.style.background = colors[i % colors.length];
+    c.style.left = Math.random() * 100 + "%";
+    c.style.borderRadius = Math.random() > .5 ? "50%" : "2px";
+    dialog.appendChild(c);
+    const dx = (Math.random() - 0.5) * 200;
+    const dy = 300 + Math.random() * 200;
+    const rot = Math.random() * 720;
+    c.animate([
+      { transform: "translate(0,0) rotate(0)", opacity: 1 },
+      { transform: `translate(${dx}px, ${dy}px) rotate(${rot}deg)`, opacity: 0 }
+    ], { duration: 1200 + Math.random() * 800, easing: "cubic-bezier(.2,.6,.4,1)" });
+    setTimeout(() => c.remove(), 2200);
+  }
+}
+
+/* ---- Init ---- */
+preloadImages().then(drawWheel);
+</script>
+</body>
+</html>
